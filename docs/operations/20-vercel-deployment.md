@@ -6,6 +6,7 @@
 - Source: Goose Playground repository, frontend root directory, Next.js, Node 24.
 - Public origin: https://goose-playground.jace-s.com.
 - The Vercel deployment serves the editor and POST /api/run. The on-prem hub and runner remain separate services.
+- HTML pages (`/` and `/_not-found`) render dynamically per request via `frontend/src/proxy.ts` and `await connection()` in `frontend/src/app/layout.tsx` so every response carries a fresh CSP nonce with `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`; `frontend/vercel.json` retains `X-Frame-Options: DENY` while static assets and `/api/run` skip the proxy.
 - OIDC is enabled for the project so the fallback SDK can authenticate without a stored access token.
 - Uploads exclude local private files, temporary files, debugging scripts, environment files and build caches through .vercelignore.
 - Required runtime settings: HUB_URL defaults to https://api.jace-s.com; SANDBOX_HOURLY_CAP and SANDBOX_DAILY_CAP default to 30 and 150. TURNSTILE_SECRET is optional and must be supplied through the secret store, never committed. NEXT_PUBLIC_TURNSTILE_SITE_KEY is read at build time, so a change needs a new deployment.

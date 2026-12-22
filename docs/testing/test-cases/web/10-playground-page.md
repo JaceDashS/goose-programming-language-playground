@@ -125,3 +125,17 @@
 - Expected result: No About entry is shown; the existing upstream repository URL remains https://github.com/aardappel/goose.
 - Design: [Page Layout](../../../design/web/10-playground-page.md).
 - Verification 2026-11-13: TypeScript check and the existing 11 Playground account and AI panel tests passed. Source inspection confirmed the external destination is unchanged.
+
+## Nonce Based Content Security Policy
+- Input: Two consecutive `GET /` requests and static asset requests (`/icon-192.png`, `/robots.txt`, `/favicon.ico`) against `next build && next start`.
+- Steps: Inspect response `Content-Security-Policy`, `Content-Security-Policy-Report-Only`, `Cache-Control`, and inline `<script>` tags in the returned HTML.
+- Expected result: Each HTML response carries an enforced `Content-Security-Policy` with a unique `'nonce-<N>'`, no `Content-Security-Policy-Report-Only` or `report-uri`, `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`, and every inline `<script>` tag carries the matching `nonce` attribute. Static assets skip the proxy and carry no per-request CSP nonce.
+- Test: `frontend/src/proxy.test.ts` and local `next build && next start` verification (2026-12-22).
+- Design: [Content Security Policy](../../../design/web/10-playground-page.md#content-security-policy).
+
+## Hydration Turnstile And Google Sign In Under Strict Dynamic
+- Input: Production build with `NEXT_PUBLIC_TURNSTILE_SITE_KEY` served by `next start`, opened in headless Chrome under the enforced `'nonce-<N>' 'strict-dynamic'` CSP.
+- Steps: Confirm React hydration, select sample `07_sieve`, trigger `Run` to obtain a Turnstile token, and click `Log in` to load Google Identity Services.
+- Expected result: React hydrates cleanly, sample `07_sieve` loads into the editor, Turnstile loads `challenges.cloudflare.com/turnstile/v0/api.js?render=explicit` and issues a token, Google Sign-In mounts `accounts.google.com/gsi/button`, and zero CSP violations are emitted.
+- Verified 2026-12-22 in local headless Chrome against `next build && next start`.
+- Design: [Content Security Policy](../../../design/web/10-playground-page.md#content-security-policy).

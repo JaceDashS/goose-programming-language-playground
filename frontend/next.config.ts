@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Nonce-based CSP requires dynamic per-request HTML rendering, which is incompatible with
+  // Cache Components / Partial Prerendering static shells.
 };
 
 export default nextConfig;

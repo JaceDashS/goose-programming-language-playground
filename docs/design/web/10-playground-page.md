@@ -66,3 +66,28 @@
 ## AI Tool Ownership
 
 AI calls temporarily make the editor read-only and disable sample selection and Run, including keyboard execution. A visible reason and a separate failure notice explain ownership and refusals. See [AI Connection Design](40-ai-connection.md#lock-and-refusal-handling).
+
+## Content Security Policy
+
+- Code: `frontend/src/proxy.ts`, `frontend/src/app/layout.tsx`, `frontend/next.config.ts`, `frontend/vercel.json`.
+- Every HTML request passes through `proxy.ts`, which generates a fresh 128-bit cryptographic base64 nonce (`crypto.getRandomValues`), forwards `x-nonce` and `Content-Security-Policy` on the upstream request headers so Next.js SSR attaches the nonce to its Turbopack and RSC Flight `<script>` tags, and sets the same enforced `Content-Security-Policy` header on the browser response.
+- Production policy:
+  `default-src 'self'; script-src 'self' 'nonce-<N>' 'strict-dynamic' https://accounts.google.com/gsi/client https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://api.jace-s.com wss://api.jace-s.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/ https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`
+  In development (`NODE_ENV=development`), `'unsafe-eval'` is added to `script-src` only for React dev stack reconstruction.
+- `RootLayout` calls `await connection()` and `next.config.ts` disables Cache Components / Partial Prerendering so `/` and `/_not-found` render dynamically on demand with `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate` and never share a cached nonce across visitors.
+- `GoogleButton.tsx` and `turnstile.ts` append external `<script>` tags dynamically from the nonce-trusted client bundle, so `'strict-dynamic'` propagates trust to those scripts and their sub-resources while blocking un-nonced inline script injection.
+- The proxy matcher excludes `/api/*`, `/_next/static/*`, `/_next/image/*`, `/favicon.ico`, `/robots.txt`, `/sitemap.xml`, static image/font files, and router prefetches. `frontend/vercel.json` retains `X-Frame-Options: DENY` and removes the old static CSP and Report-Only headers.
+
+HTML request flow with per-request nonce injection: `proxy.ts` mints a nonce, passes it to dynamic Next.js SSR via request headers, and sends the enforced CSP header with non-cacheable HTML.
+
+```mermaid
+flowchart LR
+    R[Browser GET /] --> P["proxy.ts<br/>mint 128-bit nonce"]
+    P -->|"x-nonce + CSP header"| S["RootLayout await connection()<br/>Dynamic SSR tags scripts"]
+    S -->|"CSP + private no-store HTML"| B[Browser enforces strict-dynamic]
+```
+
+- Example input: Two consecutive `GET /` requests.
+- Example steps: `proxy.ts` runs for each request → `RootLayout` awaits `connection()` → Next.js tags all inline framework scripts with that request's nonce.
+- Expected result: Both responses carry enforced `Content-Security-Policy` headers with distinct nonces matching their HTML `<script nonce>` attributes and `Cache-Control: private, no-cache, no-store, max-age=0, must-revalidate`.
+- Scenarios: [Nonce Based Content Security Policy](../../testing/test-cases/web/10-playground-page.md#nonce-based-content-security-policy).
